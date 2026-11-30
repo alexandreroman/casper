@@ -844,10 +844,18 @@ final class AppModel {
     }
 
     // Reached from AppModel+Spaces.swift.
-    /// The editor the currently-selected workspace remembers, carried over to a
-    /// workspace being created or adopted. Must be read BEFORE the selection moves.
-    var inheritedEditor: EditorKind? {
-        selectedWorkspaceID.flatMap { workspace(id: $0) }?.lastUsedEditor
+    /// The editor a workspace created or adopted into the Space at `si` starts with: the
+    /// one remembered by `sourceID` (the workspace the creation was requested from) when
+    /// it belongs to that Space, else by the selected workspace when it does, falling back
+    /// to the Space's primary — never another Space's, since each repository keeps its
+    /// own editor. Must be read BEFORE the selection moves to the new workspace.
+    func inheritedEditor(forSpaceAt si: Int, from sourceID: UUID? = nil) -> EditorKind? {
+        let space = spaces[si]
+        func member(_ id: UUID?) -> Workspace? {
+            space.workspaces.first { $0.id == id }
+        }
+        let source = member(sourceID) ?? member(selectedWorkspaceID)
+        return source?.lastUsedEditor ?? space.primaryWorkspace?.lastUsedEditor
     }
 
     // Internal because `locate` / `workspace(at:)` are reached from
@@ -964,8 +972,11 @@ final class AppModel {
     /// controls whether the new workspace becomes the selected/focused one; it
     /// defaults to true for UI creation and is set to false for the control-channel
     /// (CLI) path so a workspace created remotely does not steal the user's current
-    /// selection. Returns the new workspace or a human-readable error, which both the
-    /// CLI and the "New Workspace…" alert show as is.
+    /// selection. `sourceID` names the workspace the creation was requested from (the
+    /// CLI's caller), whose editor the new workspace starts with when it belongs to the
+    /// same Space; nil — the UI paths — leaves that to the selection and the primary (see
+    /// `inheritedEditor(forSpaceAt:from:)`). Returns the new workspace or a human-readable
+    /// error, which both the CLI and the "New Workspace…" alert show as is.
     ///
     /// `async` because the checkout in the middle runs off the main actor, like every
     /// other libgit2 call on a workspace's lifecycle (`AppModel+WorkspaceLifecycle`):
@@ -973,10 +984,10 @@ final class AppModel {
     /// seed the `copyFiles` entries, which is seconds of work on a large repo.
     func createLinkedWorkspace(
         spaceID: UUID, name: String, base baseOverride: String?, command: String? = nil,
-        select: Bool = true
+        select: Bool = true, from sourceID: UUID? = nil
     ) async -> Result<Workspace, OperationError> {
         let plan: LinkedWorkspacePlan
-        switch planLinkedWorkspace(spaceID: spaceID, name: name, base: baseOverride) {
+        switch planLinkedWorkspace(spaceID: spaceID, name: name, base: baseOverride, from: sourceID) {
         case .failure(let error): return .failure(error)
         case .success(let resolved): plan = resolved
         }
@@ -1020,7 +1031,7 @@ final class AppModel {
     /// and the filesystem (`availableWorktreePath`), but only for a worktree listing
     /// and a `stat` per candidate.
     private func planLinkedWorkspace(
-        spaceID: UUID, name: String, base baseOverride: String?
+        spaceID: UUID, name: String, base baseOverride: String?, from sourceID: UUID?
     ) -> Result<LinkedWorkspacePlan, OperationError> {
         guard let si = spaces.firstIndex(where: { $0.id == spaceID }) else {
             return .failure(OperationError(message: "space not found"))
@@ -1040,13 +1051,13 @@ final class AppModel {
         guard let portBase = allocatePortBase(toAction: "add workspace") else {
             return .failure(OperationError(message: "no free port block"))
         }
-        // The editor carries over from the currently-active workspace (nil is fine — it
-        // keeps the same resolved default), read here rather than after the checkout so
-        // it reflects the workspace active when creation was requested.
+        // The editor carries over from the requesting, selected or primary workspace of
+        // this Space (nil is fine — it keeps the same resolved default), read here rather
+        // than after the checkout so it reflects the state when creation was requested.
         return .success(LinkedWorkspacePlan(
             spaceID: spaceID, repoPath: folder, branch: branch, base: base,
             worktreePath: availableWorktreePath(basePath, repoPath: folder), portBase: portBase,
-            inheritedEditor: inheritedEditor))
+            inheritedEditor: inheritedEditor(forSpaceAt: si, from: sourceID)))
     }
 
     /// Report a failed checkout, releasing the port block the plan had already reserved

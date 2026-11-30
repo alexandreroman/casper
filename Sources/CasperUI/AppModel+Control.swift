@@ -290,7 +290,8 @@ extension AppModel {
     /// Nothing but the target lookup is specific to this path, so the whole creation —
     /// including the off-actor checkout — is `createLinkedWorkspace`'s. `select: false`
     /// is what keeps a workspace created from the CLI from stealing the user's
-    /// selection.
+    /// selection, and `from: workspaceID` makes the new workspace start with the
+    /// caller's editor rather than whichever workspace the user happens to be looking at.
     func controlCreateWorkspace(
         inSpaceOf workspaceID: UUID, branch: String, base: String?, command: String? = nil
     ) async -> Result<ControlWorkspaceInfo, OperationError> {
@@ -298,7 +299,8 @@ extension AppModel {
             return .failure(OperationError(message: "no target workspace"))
         }
         return await createLinkedWorkspace(
-            spaceID: space.id, name: branch, base: base, command: command, select: false)
+            spaceID: space.id, name: branch, base: base, command: command, select: false,
+            from: workspaceID)
             .map(ControlWorkspaceInfo.init)
     }
 
