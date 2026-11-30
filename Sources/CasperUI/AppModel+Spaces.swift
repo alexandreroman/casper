@@ -192,11 +192,12 @@ extension AppModel {
         }
         var space = WorkspaceFactory.makeSpace(
             folderURL: mainURL, info: mainInfo, portBase: portBase)
-        var adopted = WorkspaceFactory.makeAdoptedWorkspace(
+        // Unlike `adoptWorktree`, nothing carries over an editor: the Space is brand new,
+        // so it holds no workspace to inherit from, and another Space's editor belongs to
+        // another repository. The adopted workspace starts with none, like the primary.
+        let adopted = WorkspaceFactory.makeAdoptedWorkspace(
             folderURL: folderURL, info: info,
             baseBranch: space.primaryWorkspace?.branch ?? "", portBase: worktreePortBase)
-        // Read before the selection moves below, exactly as `adoptWorktree` does.
-        adopted.lastUsedEditor = inheritedEditor
         space.workspaces.append(adopted)
         var updated = spaces
         updated.append(space)
@@ -514,8 +515,8 @@ extension AppModel {
         var ws = WorkspaceFactory.makeAdoptedWorkspace(
             folderURL: folderURL, info: info,
             baseBranch: spaces[si].primaryWorkspace?.branch ?? "", portBase: portBase)
-        // Read before the selection moves below, exactly as `createLinkedWorkspace` does.
-        ws.lastUsedEditor = inheritedEditor
+        // Read before the selection moves below, as `createLinkedWorkspace` does.
+        ws.lastUsedEditor = inheritedEditor(forSpaceAt: si)
         mutateSpaces { $0[si].workspaces.append(ws) }
         // The selection always changes here, so `selectWorkspace` is also the save.
         selectWorkspace(ws.id)

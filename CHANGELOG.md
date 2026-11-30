@@ -24,6 +24,9 @@ CI, test, and documentation-only work is left out.
 - Opening the diff view on a file, as `casper diff open <file>` does, scrolls
   to that file when scroll bars are set to always show (or on a Mac with a
   mouse and no trackpad), instead of stopping above it when long lines wrap.
+- A new workspace starts with the editor picked on the workspace it is created
+  from, or on its Space's main workspace, instead of falling back to VS Code or
+  taking the editor of a workspace in another Space.
 
 ## [0.4.1] - 2026-11-18
 

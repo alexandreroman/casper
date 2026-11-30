@@ -625,9 +625,12 @@ depends on Ghostty layout composition (`terminal.md`).
   launches, and a successful launch records what it launched. A remembered
   editor that is no longer installed is never returned, and is **deliberately
   not cleared** — reinstalling it honours the original preference again. A new
-  **linked** workspace, and an adopted worktree, inherit the selection from the
-  workspace that was active when creation was requested, read before the
-  selection moves; a brand-new Space's primary workspace starts with none.
+  **linked** workspace, and an adopted worktree, inherit the editor of the
+  workspace creation was requested from (the CLI's caller, else the selection)
+  when it belongs to the same Space, falling back to that Space's primary —
+  never another Space's, since each repository keeps its own editor. It is read
+  before the selection moves. A brand-new Space's workspaces, including a
+  worktree adopted along with it, start with none.
 - **Closing a workspace** — "Merge and Close" and "Delete" are async
   main-actor operations behind a window-modal progress sheet, and every
   blocking libgit2 or filesystem call inside them hops to a **detached task**,
