@@ -46,7 +46,7 @@ Confirmed both ways by probe.
 
 ## Testing this offscreen (no server, no window)
 
-A real `WKWebView` built in XCTest loads, evaluates JS and routes. Four traps:
+A real `WKWebView` built in XCTest loads, evaluates JS and routes. Five traps:
 
 - A load issued in the coordinator's `init` (Casper loads `about:blank`) commits
   **asynchronously**; issuing the test's own load first lets the placeholder
@@ -55,6 +55,12 @@ A real `WKWebView` built in XCTest loads, evaluates JS and routes. Four traps:
   Scripting history before that fails with `SecurityError: Blocked attempt to
   use history.pushState() to change session history URL from
   about:blank`. Gate on the page's own `location.href`, not on `webView.url`.
+- A full navigation flips `webView.url` (and the address) at its
+  **provisional** start, while the *old* document is still the live one.
+  Measured from inside the `url` KVO callback: `location.href` still names the
+  previous page and its elements are missing, so a script there throws, and a
+  `try?` swallows it silently. Before scripting the new page, gate on its own
+  DOM (`location.href` plus an element only it has), never on the address.
 - A script that navigates (`history.back()`, `location.href = …`) **loses its
   own reply**: `evaluateJavaScript` returns an error. Ignore the result and
   assert on the resulting state.

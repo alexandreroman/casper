@@ -102,6 +102,15 @@ final class BrowserURLSyncTests: XCTestCase {
         // Assigning location.href navigates to the second page.
         await waitUntil(timeout: 10) { coordinator.address.hasSuffix("page2.html") }
         XCTAssertTrue(coordinator.address.hasSuffix("page2.html"), coordinator.address)
+        // `webView.url`, hence the address, flips to page2 while that navigation
+        // is still provisional and page1 is the live document. A click scripted
+        // in that window finds no `#back` link, throws a TypeError the `try?`
+        // below swallows, and the address stays on page2 for good — so gate on
+        // the page's own document, as the page1 step does.
+        let secondPageReady = await coordinator.waitFor(
+            js: "location.href.endsWith('page2.html') && document.getElementById('back') !== null",
+            timeoutMs: 10_000)
+        XCTAssertTrue(secondPageReady, "the document never became page2 with its back link")
 
         _ = try? await coordinator.evaluate("document.getElementById('back').click()")
         // Clicking the link navigates back to the first page.
