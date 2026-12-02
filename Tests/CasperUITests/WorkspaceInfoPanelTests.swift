@@ -227,10 +227,21 @@ final class WorkspaceInfoPanelTests: XCTestCase {
     /// A single `layoutSubtreeIfNeeded()` cannot see it: `LinkCursorTextView`
     /// hands its laid-out height to the panel across a main-queue hop (see that
     /// class's `layout()` for why the write cannot happen inline), so the frame
-    /// the panel assigns from it lands a turn later. Each round below is one
-    /// layout pass plus one hop, and the loop returns as soon as the frame stops
-    /// moving — which also *checks* the settling the reporter's epsilon guard
-    /// promises rather than assuming it.
+    /// the panel assigns from it lands a turn later. A message holding an
+    /// `NSTextTable` adds a second piece of deferred work: AppKit does not move
+    /// such a view to TextKit 1 inside a layout pass but queues the migration on
+    /// `OperationQueue.main` during the view's first one, to run on the next
+    /// main-queue turn (see the `textkit1-fallback-on-nstexttable` project
+    /// memory note).
+    ///
+    /// Each round below is one layout pass plus one hop, and the hop is a
+    /// `drainMainQueue()` rather than a time slice of the run loop: a slice of
+    /// a few milliseconds returns having serviced nothing whenever the main
+    /// thread reaches it late, which a loaded CI runner does. The round then
+    /// sees an unmoved frame — the view is still on TextKit 2, nothing has been
+    /// reported — and returns with the migration still pending. The loop
+    /// returns as soon as the frame stops moving, which also *checks* the
+    /// settling the reporter's epsilon guard promises rather than assuming it.
     private func settleLayout(_ panel: HostedPanel, rounds: Int = 8) {
         var previousHeight = CGFloat.nan
         for _ in 0..<rounds {
@@ -240,11 +251,30 @@ final class WorkspaceInfoPanelTests: XCTestCase {
             panel.textView.needsLayout = true
             panel.host.layoutSubtreeIfNeeded()
             panel.window.displayIfNeeded()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+            drainMainQueue()
             if panel.textView.frame.height == previousHeight { return }
             previousHeight = panel.textView.frame.height
         }
         XCTFail("the text view's height never settled: still moving after \(rounds) layout rounds")
+    }
+
+    /// Runs the main run loop until every block already queued on the main
+    /// queue has run.
+    ///
+    /// The main queue is FIFO, so a sentinel enqueued now runs only after all
+    /// the work ahead of it — the TextKit migration operation and the reported
+    /// height's hop included — however late the main thread gets round to it.
+    /// The deadline is a hang guard only, never the condition being waited on.
+    private func drainMainQueue() {
+        var sentinelHasRun = false
+        DispatchQueue.main.async { sentinelHasRun = true }
+        let deadline = Date().addingTimeInterval(10)
+        while !sentinelHasRun, Date() < deadline {
+            RunLoop.current.run(mode: .default, before: deadline)
+        }
+        if !sentinelHasRun {
+            XCTFail("the main queue never drained: a block queued on it did not run within 10 s")
+        }
     }
 
     /// The hosted panel scrolled to its maximum offset — the state a reader
@@ -324,8 +354,8 @@ final class WorkspaceInfoPanelTests: XCTestCase {
     ///
     /// That is the structure AppKit refuses to keep on TextKit 2: a text view
     /// built explicitly on the TextKit 2 stack still migrates itself to TextKit 1
-    /// on a display pass once its storage holds one, and the two engines then
-    /// disagree about how tall the same string is.
+    /// a main-queue turn after its first layout pass once its storage holds one,
+    /// and the two engines then disagree about how tall the same string is.
     ///
     /// The cells are deliberately wide enough to wrap, which is where the
     /// disagreement lives — a table of short cells measures TextKit 1 *shorter*
@@ -366,8 +396,9 @@ final class WorkspaceInfoPanelTests: XCTestCase {
     /// is what pins the reporter itself.
     ///
     /// The migration is forced here rather than waited for. AppKit usually gets
-    /// there first — it migrates the view on its own during the panel's first
-    /// display pass — but "usually" is not something a test should rest on, and
+    /// there first — it queues the migration during the panel's first layout
+    /// pass and runs it on the next main-queue turn, which `hostPanel`'s settle
+    /// drains — but "usually" is not something a test should rest on, and
     /// reading `NSTextView.layoutManager` performs exactly the same migration
     /// synchronously (see the `textkit2-layout-geometry` project memory note).
     /// Either way the state under test is reached before the assertions run.
@@ -537,6 +568,14 @@ final class WorkspaceInfoPanelTests: XCTestCase {
         // else: merely reading `layoutManager` performs the very migration this
         // asserts AppKit performed by itself (see the `textkit2-layout-geometry`
         // project memory note), so asked any later the question answers itself.
+        //
+        // AppKit queues that migration on the main operation queue during the
+        // view's first layout pass, and `hostPanel`'s settle drains the main
+        // queue deterministically, so the migration has run by now however
+        // loaded the runner is (see the `textkit1-fallback-on-nstexttable`
+        // note). What still fails this is AppKit no longer migrating on its own.
+        // `firstPassFittingSize` was read before that drain, so it remains the
+        // size the panel asked for before the migration landed.
         XCTAssertNil(
             panel.textView.textLayoutManager,
             "AppKit must have migrated the hosted view off TextKit 2 on its own, or the prediction this "

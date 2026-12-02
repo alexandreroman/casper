@@ -10,13 +10,22 @@ Building the stack by hand — `NSTextContentStorage` → `NSTextLayoutManager` 
 `NSTextContainer`, passed to `NSTextView(frame:textContainer:)` — asks for
 TextKit 2 but does not **keep** the view there. When the storage contains an
 `NSTextTable`, which is how `MarkdownAttributedString` renders a GFM table,
-AppKit migrates the view to the TextKit 1 stack **by itself, on a display
-pass**, with no call from app code involved: `textLayoutManager` goes nil and
-every later geometry read answers from `NSLayoutManager`. Measured in
-`WorkspaceInfoPanel`, the migration lands on the panel's first display pass, and
-in the running app roughly 14 ms after the popover appears. The same message
-with its `|` table rows removed stays on TextKit 2 for its whole life, so the
-`NSTextTable` is the trigger.
+AppKit migrates the view to the TextKit 1 stack **by itself**, with no call
+from app code involved: `textLayoutManager` goes nil and every later geometry
+read answers from `NSLayoutManager`. The same message with its `|` table rows
+removed stays on TextKit 2 for its whole life, so the `NSTextTable` is the
+trigger.
+
+**The migration is asynchronous.** The view's first *layout* pass (no display
+needed) enqueues an `NSBlockOperation` on `OperationQueue.main`; it runs
+`-[NSTextView(NSPrivate) reconfigureWithLayoutManager:triggeredBySelector:]`
+on the next main-queue drain, posting
+`NSTextView.willSwitchToNSLayoutManagerNotification` (the hook to observe it
+with). In the running app that lands roughly 14 ms after the popover appears.
+A test waiting for it must drain the main queue rather than give the run loop
+a time slice: `RunLoop.run(until: now + 10 ms)` services nothing when the
+thread reaches it after its deadline, which a loaded CI runner does — see
+[[main-queue-drain-in-tests]].
 
 **The two engines lay the same string out to different heights**, and the sign
 of the difference depends on the content, so neither is a safe proxy for the
@@ -77,7 +86,7 @@ answers `ensureLayout(for: container)` then `usedRect(for:)`.
 
 That same property makes the migration reachable **deterministically in a
 test**: reading `layoutManager` puts the view on TextKit 1 synchronously, with
-no display pass to race.
+no queued operation to wait for.
 `WorkspaceInfoPanelTests.testATableMessageIsSizedByTheEngineThatLaysItOut`
 does that and then asserts the frame covers `usedRect`, against a fixture of
 wrapping table cells where TextKit 1 is the taller of the two.

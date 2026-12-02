@@ -89,7 +89,7 @@
 - [Toolbar Labels resolve to icon-only](references/toolbar-label-style.md) — pin `.labelStyle(.titleAndIcon)` or the title is dropped
 - [A toolbar group must be told to truncate](references/toolbar-group-truncation.md) — no lineLimit means it wraps mid-word, not truncates
 - [Browser automation CLI](references/browser-automation-cli.md) — the automation/scroll/debug verbs, and their off-screen behavior
-- [Page-driven navigation in WKWebView](references/webkit-page-driven-navigation.md) — same-document navs need KVO; window.open needs a UIDelegate
+- [Page-driven navigation in WKWebView](references/webkit-page-driven-navigation.md) — same-document navs need KVO; url flips while provisional
 - [Browser ATS disabled app-wide](references/browser-ats-arbitrary-loads.md) — ATS blocks plain-HTTP to public-qualified hostnames
 - [SIGBUS guard around libgit2 diff](references/sigbus-guard-diff.md) — an mmap-truncation SIGBUS becomes a graceful throw
 - [App icon design and generation pipeline](references/app-icon.md) — SVG → `.icns`, plus a `.icon` → Assets.car (macOS 26 host)
@@ -138,7 +138,8 @@
 - [An empty array casts to any array type](references/empty-array-casts-to-anything.md) — so a `Mirror` absence assertion goes vacuous
 - [ScrollView padding and height](references/scrollview-viewport-vs-document.md) — outer padding pads the viewport; pinned height overflows the host
 - [CI runners use the legacy scroller style, settled late](references/ci-legacy-scroller-style.md) — clip narrows a turn late; TextKit re-estimates
-- [An NSTextTable drops a view back to TextKit 1](references/textkit1-fallback-on-nstexttable.md) — the two engines size the same string differently
+- [An NSTextTable drops a view back to TextKit 1](references/textkit1-fallback-on-nstexttable.md) — queued at first layout; the engines size it differently
+- [Waiting on a main-queue hop in a test](references/main-queue-drain-in-tests.md) — drain to a sentinel; a 10 ms run-loop slice flakes on CI
 - [Pane views are threaded by workspace id and layout](references/pane-tree-inputs.md) — a stored `Workspace` re-renders panes on every agent tick
 - [DEBUG memory observability](references/memory-observability.md) — weak-ref live-object census + `casper debug memory` + the churn script
 - [Only the layout may create a surface view](references/surface-view-layout-membership.md) — a stale `Surface` value must not refill the view cache

@@ -71,15 +71,16 @@ final class LinkCursorTextView: NSTextView {
     /// driving this view has laid it out.
     ///
     /// **Which engine that is cannot be assumed.** This view is built on the
-    /// TextKit 2 stack, but AppKit migrates it to TextKit 1 behind our back on a
-    /// display pass once its storage holds a text block — a GFM table or a block
-    /// quote, the two shapes `MarkdownAttributedString` renders one for — and the
-    /// two engines lay the same string out to different heights (see the
-    /// `textkit1-fallback-on-nstexttable` project memory note). So the *live*
-    /// stack is asked, and `textLayoutManager` is tested FIRST: merely reading
-    /// `layoutManager` is itself what performs that migration, so a fallback
-    /// chain starting at TextKit 1 would cause the very migration it means to
-    /// detect.
+    /// TextKit 2 stack, but AppKit migrates it to TextKit 1 behind our back once
+    /// its storage holds a text block — a GFM table or a block quote, the two
+    /// shapes `MarkdownAttributedString` renders one for. AppKit queues that
+    /// migration during the view's first layout pass and it runs on a later
+    /// main-queue turn, and the two engines lay the same string out to different
+    /// heights (see the `textkit1-fallback-on-nstexttable` project memory note).
+    /// So the *live* stack is asked, and `textLayoutManager` is tested FIRST:
+    /// merely reading `layoutManager` is itself what performs that migration, so
+    /// a fallback chain starting at TextKit 1 would cause the very migration it
+    /// means to detect.
     ///
     /// **The report cannot loop.** A new height changes the frame, and the frame
     /// change brings AppKit back through `layout()`; that second pass computes
@@ -285,9 +286,10 @@ struct MarkdownTextView: NSViewRepresentable {
     /// proposed to it, which would make the answer echo the question.
     ///
     /// The engine has to be predicted, not assumed. A view whose storage holds a
-    /// text block migrates itself from TextKit 2 to TextKit 1 on its first
-    /// display pass (see the `textkit1-fallback-on-nstexttable` project memory
-    /// note), and the two engines lay the same string out to different heights.
+    /// text block migrates itself from TextKit 2 to TextKit 1 — AppKit queues the
+    /// migration during the view's first layout pass and it runs on a later
+    /// main-queue turn (see the `textkit1-fallback-on-nstexttable` project memory
+    /// note) — and the two engines lay the same string out to different heights.
     ///
     /// Deliberately the predicted engine's answer rather than the larger of the
     /// two: the sign of the gap depends on the content — TextKit 1 lays a table
@@ -436,9 +438,10 @@ struct MarkdownTextView: NSViewRepresentable {
         // `textkit2-layout-geometry` project memory note).
         //
         // What this does NOT buy is TextKit 2 as an invariant: AppKit migrates the
-        // view to TextKit 1 by itself, on a display pass, whenever the storage
-        // holds a text block — a GFM table or a block quote (see the
-        // `textkit1-fallback-on-nstexttable` project memory note) — and nothing
+        // view to TextKit 1 by itself whenever the storage holds a text block — a
+        // GFM table or a block quote (see the `textkit1-fallback-on-nstexttable`
+        // project memory note). It queues the migration during the view's first
+        // layout pass, the migration runs on a later main-queue turn, and nothing
         // here can hold it back. That is why the height this view is given comes
         // from `reportLaidOutHeight()`, which asks whichever engine is live,
         // rather than from `height(for:width:)` alone.
