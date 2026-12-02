@@ -48,8 +48,9 @@ final class MarkdownTextViewTests: XCTestCase {
     ///
     /// The migration is forced rather than waited for: reading
     /// `NSTextView.layoutManager` performs it synchronously (see the
-    /// `textkit2-layout-geometry` project memory note), where a display pass
-    /// would be a race.
+    /// `textkit2-layout-geometry` project memory note), whereas waiting for
+    /// AppKit's own migration — which the first layout pass queues on the main
+    /// operation queue — would be a race.
     func testReportedHeightMatchesTheHostedViewForATable() throws {
         let markdown = """
             Ports in use:
